@@ -238,6 +238,7 @@ def _binding_conflicts_with(
         "started_at": (existing.started_at, body.started_at),
         "finished_at": (existing.finished_at, body.finished_at),
         "afk_run_id": (existing.afk_run_id, body.afk_run_id),
+        "stage": (existing.stage, body.stage),
     }
     if any(
         field in supplied and existing_value != body_value
