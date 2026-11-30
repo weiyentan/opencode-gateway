@@ -605,6 +605,8 @@ class ExecutionBinding(Base):
     )
     # Trigger origin (issue #582) — nullable, populated by a later slice.
     trigger_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Canonical AFK stage used by the execution-recovery watcher.
+    stage: Mapped[str | None] = mapped_column(String, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
