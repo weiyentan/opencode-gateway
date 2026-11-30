@@ -1156,7 +1156,7 @@ class _ExecutionBindingsRepositoryMixin:
             SELECT id, awx_job_id, job_template_id, external_session_id, provider,
                    repository_url, entity_type, entity_number, outcome,
                    source_event_id, branch, title, failure_reason, failure_summary,
-                   started_at, finished_at, afk_run_id, trigger_type,
+                   started_at, finished_at, afk_run_id, trigger_type, stage,
                    external_session_ids AS external_session_ids_json
             FROM execution_bindings
             WHERE provider = $1
@@ -1190,7 +1190,7 @@ class _ExecutionBindingsRepositoryMixin:
             SELECT id, awx_job_id, job_template_id, external_session_id, provider,
                    repository_url, entity_type, entity_number, outcome,
                    source_event_id, branch, title, failure_reason, failure_summary,
-                   started_at, finished_at, afk_run_id, trigger_type,
+                   started_at, finished_at, afk_run_id, trigger_type, stage,
                    external_session_ids AS external_session_ids_json
             FROM execution_bindings
             WHERE afk_run_id = $1
@@ -1228,7 +1228,7 @@ class _ExecutionBindingsRepositoryMixin:
             SELECT id, awx_job_id, job_template_id, external_session_id, provider,
                    repository_url, entity_type, entity_number, outcome,
                    source_event_id, branch, title, failure_reason, failure_summary,
-                   started_at, finished_at, afk_run_id, trigger_type,
+                   started_at, finished_at, afk_run_id, trigger_type, stage,
                    external_session_ids AS external_session_ids_json
             FROM execution_bindings
             WHERE outcome = 'running'
