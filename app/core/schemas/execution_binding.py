@@ -757,11 +757,14 @@ class ExecutionBindingReadResponse(BaseModel):
             "scheduled, backfill, recovery); None for legacy rows"
         ),
     )
-    stage: Literal["develop_loop", "mr_reviewer", "mr_developer"] | None = Field(
+    stage: str | None = Field(
         default=None,
         description=(
-            "Canonical AFK execution stage; None for legacy bindings without "
-            "the stage column."
+            "Canonical AFK execution stage (develop_loop, mr_reviewer, "
+            "mr_developer); None for legacy bindings without the stage "
+            "column.  The read schema mirrors the persisted nullable string "
+            "column (like trigger_type) — the create request validates the "
+            "canonical vocabulary."
         ),
     )
     source_event_id: str | None = Field(
