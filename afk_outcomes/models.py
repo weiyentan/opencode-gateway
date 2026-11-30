@@ -808,6 +808,13 @@ class ExecutionBinding(BaseModel):
             "backfill, recovery); None for legacy rows without the column"
         ),
     )
+    stage: str | None = Field(
+        default=None,
+        description=(
+            "Canonical AFK stage (develop_loop, mr_reviewer, mr_developer); "
+            "None for legacy bindings without the column"
+        ),
+    )
 
     @model_validator(mode="after")
     def _normalize_session_attribution(self) -> ExecutionBinding:
