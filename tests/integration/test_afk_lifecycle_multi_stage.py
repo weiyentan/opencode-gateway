@@ -581,11 +581,17 @@ async def test_develop_review_fix_share_one_afk_run_id_no_false_409(
 
         # All three jobs are independently queryable by AWX job id under the
         # same afk_run_id.  Exact-binding reads require only the Admin API Key.
+        expected_stages = {
+            9260: "develop_loop",
+            9261: "mr_reviewer",
+            9262: "mr_developer",
+        }
         for job_id in (9260, 9261, 9262):
             single = await c.get(f"{_EXECUTIONS_PATH}/{job_id}")
             assert single.status_code == 200, single.text
             assert single.json()["data"]["afk_run_id"] == run_id
             assert single.json()["data"]["outcome"] == "completed"
+            assert single.json()["data"]["stage"] == expected_stages[job_id]
 
         # The resource-history read returns the full three-stage history.
         history = await c.get(
