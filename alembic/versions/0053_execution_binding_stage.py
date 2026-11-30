@@ -5,8 +5,8 @@ read back by the recovery gateway as authoritative routing metadata. The
 nullable, additive column leaves all existing execution bindings unchanged;
 legacy bindings remain readable and fail closed for stage-based recovery.
 
-Revision ID: 0052
-Revises:     0051
+Revision ID: 0053
+Revises:     0052
 Create Date: 2026-12-01
 """
 
@@ -17,8 +17,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0052"
-down_revision: Union[str, None] = "0051"  # noqa: UP007
+revision: str = "0053"
+down_revision: Union[str, None] = "0052"  # noqa: UP007
 branch_labels: Union[str, Sequence[str], None] = None  # noqa: UP007
 depends_on: Union[str, Sequence[str], None] = None  # noqa: UP007
 
