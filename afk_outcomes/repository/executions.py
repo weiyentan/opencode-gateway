@@ -24,8 +24,8 @@ from afk_outcomes.models import (
     RecoveryCheckpoint,
     RunSessionLink,
 )
-from afk_outcomes.serialization import ULIDSource
 from afk_outcomes.repository_identity import normalize_repository_key
+from afk_outcomes.serialization import ULIDSource
 
 
 def _parse_awx_job_id(awx_job_id: str) -> int:
@@ -116,6 +116,7 @@ def _row_to_execution_binding(row: asyncpg.Record) -> ExecutionBinding:
         finished_at=row["finished_at"],
         afk_run_id=row.get("afk_run_id"),
         trigger_type=row.get("trigger_type"),
+        stage=row.get("stage"),
     )
 
 
@@ -252,9 +253,9 @@ class _ExecutionBindingsRepositoryMixin:
                 (awx_job_id, job_template_id, external_session_id, provider,
                  repository_url, entity_type, entity_number, outcome,
                  source_event_id, branch, title, failure_reason, failure_summary,
-                 started_at, finished_at, created_at, updated_at)
+                 started_at, finished_at, stage, created_at, updated_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-                    $14, $15, now(), now())
+                    $14, $15, $16, now(), now())
             ON CONFLICT (awx_job_id) DO NOTHING
             RETURNING id
             """,
@@ -273,6 +274,7 @@ class _ExecutionBindingsRepositoryMixin:
             binding.failure_summary,
             binding.started_at,
             binding.finished_at,
+            binding.stage,
         )
         if rows:
             return rows[0]["id"]
@@ -297,6 +299,7 @@ class _ExecutionBindingsRepositoryMixin:
         started_at: datetime | None = None,
         finished_at: datetime | None = None,
         trigger_type: str | None = None,
+        stage: str | None = None,
         afk_run_id: str,
         supplied_fields: set[str] | None = None,
         ulid_source: ULIDSource,
@@ -408,7 +411,7 @@ class _ExecutionBindingsRepositoryMixin:
                 SELECT b.id, b.afk_run_id, b.awx_job_id, b.outcome, b.title,
                        b.branch, b.failure_reason, b.failure_summary,
                        b.source_event_id, b.external_session_id,
-                       b.started_at, b.finished_at, b.trigger_type
+                       b.started_at, b.finished_at, b.trigger_type, b.stage
                 FROM execution_bindings b
                 LEFT JOIN LATERAL (
                     SELECT r.afk_run_id
@@ -448,6 +451,7 @@ class _ExecutionBindingsRepositoryMixin:
                             "started_at": started_at,
                             "finished_at": finished_at,
                             "afk_run_id": afk_run_id,
+                            "stage": stage,
                         }.items()
                         if value is not None
                     }
@@ -463,6 +467,7 @@ class _ExecutionBindingsRepositoryMixin:
                     ),
                     "started_at": (existing.get("started_at"), started_at),
                     "finished_at": (existing.get("finished_at"), finished_at),
+                    "stage": (existing.get("stage"), stage),
                 }
                 if is_match and any(
                     field in supplied and existing_value != new_value
@@ -546,9 +551,9 @@ class _ExecutionBindingsRepositoryMixin:
                      repository_url, entity_type, entity_number, outcome,
                      source_event_id, branch, title, failure_reason,
                      failure_summary, started_at, finished_at, afk_run_id,
-                     trigger_type, external_session_ids, created_at, updated_at)
+                     trigger_type, stage, external_session_ids, created_at, updated_at)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-                        $13, $14, $15, $16, $17, $18, now(), now())
+                        $13, $14, $15, $16, $17, $18, $19, now(), now())
                 ON CONFLICT (awx_job_id) DO NOTHING
                 RETURNING id
                 """,
@@ -571,6 +576,7 @@ class _ExecutionBindingsRepositoryMixin:
                 finished_at,
                 run_id,
                 trigger_type,
+                stage,
                 # Normalized per-execution attribution (issue #628, extends
                 # #627): the JSONB collection column carries every attributed
                 # session id so execution cost subtotals can aggregate over
@@ -735,6 +741,7 @@ class _ExecutionBindingsRepositoryMixin:
                        b.failure_summary, b.external_session_id, b.provider,
                        b.repository_url, b.entity_type, b.entity_number,
                        b.afk_run_id,
+                       b.stage,
                        b.external_session_ids AS external_session_ids_json
                 FROM execution_bindings b
                 LEFT JOIN LATERAL (
@@ -1022,7 +1029,7 @@ class _ExecutionBindingsRepositoryMixin:
             SELECT id, awx_job_id, job_template_id, external_session_id, provider,
                    repository_url, entity_type, entity_number, outcome,
                    source_event_id, branch, title, failure_reason, failure_summary,
-                   started_at, finished_at, afk_run_id, trigger_type,
+                   started_at, finished_at, afk_run_id, trigger_type, stage,
                    external_session_ids AS external_session_ids_json
             FROM execution_bindings
             WHERE awx_job_id = $1
@@ -1147,7 +1154,7 @@ class _ExecutionBindingsRepositoryMixin:
             SELECT id, awx_job_id, job_template_id, external_session_id, provider,
                    repository_url, entity_type, entity_number, outcome,
                    source_event_id, branch, title, failure_reason, failure_summary,
-                   started_at, finished_at, afk_run_id, trigger_type,
+                   started_at, finished_at, afk_run_id, trigger_type, stage,
                    external_session_ids AS external_session_ids_json
             FROM execution_bindings
             WHERE provider = $1
@@ -1181,7 +1188,7 @@ class _ExecutionBindingsRepositoryMixin:
             SELECT id, awx_job_id, job_template_id, external_session_id, provider,
                    repository_url, entity_type, entity_number, outcome,
                    source_event_id, branch, title, failure_reason, failure_summary,
-                   started_at, finished_at, afk_run_id, trigger_type,
+                   started_at, finished_at, afk_run_id, trigger_type, stage,
                    external_session_ids AS external_session_ids_json
             FROM execution_bindings
             WHERE afk_run_id = $1
@@ -1219,7 +1226,7 @@ class _ExecutionBindingsRepositoryMixin:
             SELECT id, awx_job_id, job_template_id, external_session_id, provider,
                    repository_url, entity_type, entity_number, outcome,
                    source_event_id, branch, title, failure_reason, failure_summary,
-                   started_at, finished_at, afk_run_id, trigger_type,
+                   started_at, finished_at, afk_run_id, trigger_type, stage,
                    external_session_ids AS external_session_ids_json
             FROM execution_bindings
             WHERE outcome = 'running'

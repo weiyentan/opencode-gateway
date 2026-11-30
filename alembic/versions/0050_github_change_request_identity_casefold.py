@@ -13,7 +13,8 @@ Revision ID: 0050
 Revises:     0049
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
+from typing import Union
 
 from alembic import op
 

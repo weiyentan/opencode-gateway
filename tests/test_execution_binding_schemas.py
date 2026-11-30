@@ -283,6 +283,37 @@ def _valid_read_binding(**overrides) -> dict:
 
 
 class TestResponseSchemas:
+    def test_stage_round_trips_in_create_and_read_schemas(self) -> None:
+        request = ExecutionBindingCreateRequest.model_validate(
+            _valid_request(stage="mr_reviewer")
+        )
+        response = ExecutionBindingReadResponse.model_validate(
+            _valid_read_binding(stage=request.stage)
+        )
+        assert request.stage == "mr_reviewer"
+        assert response.stage == "mr_reviewer"
+
+    def test_unknown_stage_is_rejected(self) -> None:
+        with pytest.raises(ValidationError, match="stage"):
+            ExecutionBindingCreateRequest.model_validate(
+                _valid_request(stage="arbitrary-job-name")
+            )
+
+    def test_read_schema_accepts_any_persisted_stage_string(self) -> None:
+        """Readback must mirror the persisted column, not re-validate it.
+
+        The create path enforces the canonical ``develop_loop`` /
+        ``mr_reviewer`` / ``mr_developer`` vocabulary.  The read path
+        carries the stored ``execution_bindings.stage`` value (a nullable
+        string column) so legacy or forward-compatible rows never fail
+        response serialization — mirroring the sibling ``trigger_type``
+        readback field.
+        """
+        response = ExecutionBindingReadResponse.model_validate(
+            _valid_read_binding(stage="legacy-job-stage")
+        )
+        assert response.stage == "legacy-job-stage"
+
     def test_single_binding_read_response(self) -> None:
         response = ExecutionBindingReadResponse.model_validate(
             _valid_read_binding(

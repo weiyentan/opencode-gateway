@@ -238,6 +238,7 @@ def _binding_conflicts_with(
         "started_at": (existing.started_at, body.started_at),
         "finished_at": (existing.finished_at, body.finished_at),
         "afk_run_id": (existing.afk_run_id, body.afk_run_id),
+        "stage": (existing.stage, body.stage),
     }
     if any(
         field in supplied and existing_value != body_value
@@ -303,6 +304,7 @@ def _binding_to_read_response(binding: ExecutionBinding) -> ExecutionBindingRead
         source_event_id=binding.source_event_id,
         afk_run_id=binding.afk_run_id,
         trigger_type=binding.trigger_type,
+        stage=binding.stage,
         branch=binding.branch,
         title=binding.title,
         started_at=binding.started_at,
@@ -427,6 +429,7 @@ async def create_execution_binding(
                     started_at=body.started_at,
                     finished_at=body.finished_at,
                     trigger_type=trigger_type_value,
+                    stage=body.stage,
                     afk_run_id=body.afk_run_id,
                     supplied_fields=body.model_fields_set,
                     ulid_source=MonotonicULID(),
