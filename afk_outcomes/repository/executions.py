@@ -24,8 +24,8 @@ from afk_outcomes.models import (
     RecoveryCheckpoint,
     RunSessionLink,
 )
-from afk_outcomes.serialization import ULIDSource
 from afk_outcomes.repository_identity import normalize_repository_key
+from afk_outcomes.serialization import ULIDSource
 
 
 def _parse_awx_job_id(awx_job_id: str) -> int:

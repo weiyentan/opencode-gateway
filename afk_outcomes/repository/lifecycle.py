@@ -14,13 +14,13 @@ from dataclasses import dataclass
 
 import asyncpg
 
-from afk_outcomes.repository_identity import normalize_repository_key
 from afk_outcomes.models import (
     AFKRunLifecycle,
     Provider,
     TriggerType,
 )
 from afk_outcomes.repository.executions import ProvisionAFKRunResult
+from afk_outcomes.repository_identity import normalize_repository_key
 from afk_outcomes.serialization import ULIDSource
 
 _GITHUB_REPOSITORY_IDENTITY_SQL = r"""lower(regexp_replace(
