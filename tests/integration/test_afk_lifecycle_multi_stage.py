@@ -463,7 +463,7 @@ async def _run_one_stage(
     afk_run_id: str,
     session: str,
     title: str,
-    stage: str,
+    stage: str = "develop_loop",
     started_at: str,
     finished_at: str,
 ) -> tuple[int, int]:
@@ -611,14 +611,14 @@ async def test_develop_review_fix_share_one_afk_run_id_no_false_409(
     # persisted independently.
     async with db_pool.acquire() as conn:
         bindings = await conn.fetch(
-            "SELECT awx_job_id, outcome, afk_run_id FROM execution_bindings"
+            "SELECT awx_job_id, outcome, afk_run_id, stage FROM execution_bindings"
             " WHERE afk_run_id = $1 ORDER BY awx_job_id",
             run_id,
         )
-        assert [(b["awx_job_id"], b["outcome"]) for b in bindings] == [
-            (9260, "completed"),
-            (9261, "completed"),
-            (9262, "completed"),
+        assert [(b["awx_job_id"], b["outcome"], b["stage"]) for b in bindings] == [
+            (9260, "completed", "develop_loop"),
+            (9261, "completed", "mr_reviewer"),
+            (9262, "completed", "mr_developer"),
         ]
         assert all(b["afk_run_id"] == run_id for b in bindings)
         assert len(bindings) == 3
