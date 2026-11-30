@@ -292,12 +292,19 @@ def _job_resource() -> dict:
 
 
 def _running_payload(
-    awx_job_id: int, job_template_id: int, afk_run_id: str, *, session: str, title: str
+    awx_job_id: int,
+    job_template_id: int,
+    afk_run_id: str,
+    *,
+    session: str,
+    title: str,
+    stage: str,
 ) -> dict:
     """Build a phase-one ``running`` provisioning payload for one AWX job."""
     return {
         "awx_job": {"job_id": str(awx_job_id), "job_template_id": job_template_id},
         "outcome": "running",
+        "stage": stage,
         "afk_run_id": afk_run_id,
         "trigger_type": "eda",
         "source_event_id": f"evt-{awx_job_id}-start",
@@ -456,6 +463,7 @@ async def _run_one_stage(
     afk_run_id: str,
     session: str,
     title: str,
+    stage: str,
     started_at: str,
     finished_at: str,
 ) -> tuple[int, int]:
@@ -472,12 +480,14 @@ async def _run_one_stage(
             afk_run_id,
             session=session,
             title=title,
+            stage=stage,
         ),
     )
     assert running.status_code == 201, running.text
     binding = running.json()["data"]
     assert binding["outcome"] == "running"
     assert binding["afk_run_id"] == afk_run_id
+    assert binding["stage"] == stage
 
     terminal = await client.patch(
         f"{_EXECUTIONS_PATH}/{awx_job_id}",
@@ -486,6 +496,7 @@ async def _run_one_stage(
     assert terminal.status_code == 200, terminal.text
     assert terminal.json()["data"]["outcome"] == "completed"
     assert terminal.json()["data"]["afk_run_id"] == afk_run_id
+    assert terminal.json()["data"]["stage"] == stage
     return running.status_code, terminal.status_code
 
 
@@ -525,6 +536,7 @@ async def test_develop_review_fix_share_one_afk_run_id_no_false_409(
                 afk_run_id=run_id,
                 session="ses_dev_9260",
                 title="Develop-Loop: Implemented issue #9260",
+                stage="develop_loop",
                 started_at="2026-09-03T09:00:00Z",
                 finished_at="2026-09-03T10:00:00Z",
             )
@@ -539,6 +551,7 @@ async def test_develop_review_fix_share_one_afk_run_id_no_false_409(
                 afk_run_id=run_id,
                 session="ses_review_9261",
                 title="MR Review Runner",
+                stage="mr_reviewer",
                 started_at="2026-09-03T10:30:00Z",
                 finished_at="2026-09-03T11:00:00Z",
             )
@@ -553,6 +566,7 @@ async def test_develop_review_fix_share_one_afk_run_id_no_false_409(
                 afk_run_id=run_id,
                 session="ses_fix_9262",
                 title="MR Review Runner fix round",
+                stage="mr_developer",
                 started_at="2026-09-03T11:30:00Z",
                 finished_at="2026-09-03T12:00:00Z",
             )
