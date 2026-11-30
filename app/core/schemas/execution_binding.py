@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -280,6 +281,13 @@ class ExecutionBindingCreateRequest(BaseModel):
         description=(
             "How this execution binding was triggered: eda, manual, scheduled, "
             "backfill, or recovery"
+        ),
+    )
+    stage: Literal["develop_loop", "mr_reviewer", "mr_developer"] | None = Field(
+        default=None,
+        description=(
+            "Canonical AFK execution stage. Immutable after the start binding "
+            "is created; optional only for legacy/manual bindings."
         ),
     )
     afk_run_id: str = Field(
@@ -747,6 +755,13 @@ class ExecutionBindingReadResponse(BaseModel):
         description=(
             "How this execution binding was triggered (eda, manual, "
             "scheduled, backfill, recovery); None for legacy rows"
+        ),
+    )
+    stage: Literal["develop_loop", "mr_reviewer", "mr_developer"] | None = Field(
+        default=None,
+        description=(
+            "Canonical AFK execution stage; None for legacy bindings without "
+            "the stage column."
         ),
     )
     source_event_id: str | None = Field(
