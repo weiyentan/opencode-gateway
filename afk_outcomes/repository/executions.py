@@ -429,12 +429,10 @@ class _ExecutionBindingsRepositoryMixin:
                 existing_payload = {
                     "outcome": existing["outcome"],
                     "trigger_type": existing.get("trigger_type"),
-                    "stage": existing.get("stage"),
                 }
                 new_payload = {
                     "outcome": outcome.value,
                     "trigger_type": trigger_type,
-                    "stage": stage,
                 }
                 is_match = existing_payload == new_payload
                 supplied = supplied_fields
