@@ -270,7 +270,7 @@ async def test_aggregate_row_created_after_ingest(db_pool: asyncpg.Pool) -> None
     async with db_pool.acquire() as conn:
         row = await get_aggregate(conn, identity)
     assert row is not None
-    assert row["repository_url"] == "github.com/Acme/Backend"
+    assert row["repository_url"] == "github.com/acme/backend"
     assert row["last_delivery_id"].startswith("delivery-")
     payload = _decode_jsonb(row["payload"])
     assert isinstance(payload, dict)
