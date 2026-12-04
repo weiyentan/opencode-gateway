@@ -78,6 +78,16 @@ paths. A well-formed but unknown `afk_run_id` is **`404 NOT_FOUND`**.
   identical replay (same actor) returns the same run unchanged; a different
   actor for the same provisioning key — or omitting an actor against a stored
   one — is `409 CONFLICT` with no reassignment and no erasure.
+* **Run-scoped runner binding** — the opaque runner label bound once at
+  provisioning (`POST /api/v1/afk/executions/runs`, issue #863) so EDA can
+  restore the binding after a cold cache; immutable thereafter; `null` for
+  legacy rows and runs provisioned without one — never fabricated. The
+  provisioning field is optional and validates
+  `^[A-Za-z0-9][A-Za-z0-9._:-]*$` with length 1-100; the Gateway validates
+  only the label shape, never registry membership. An identical replay (same
+  runner) returns the same run unchanged; a different runner for the same
+  provisioning key — or omitting a runner against a stored one — is
+  `409 CONFLICT` with no reassignment and no erasure.
 
 ---
 
@@ -160,6 +170,7 @@ lifecycle fields. The outcomes endpoints keep their exact current
 | `trigger_type` | string \| null | `eda` \| `manual` \| `scheduled` \| `backfill` \| `recovery` |
 | `logical_target` | string \| null | Immutable logical execution target; `null` for legacy rows and runs provisioned without one — never fabricated |
 | `actor` | string \| null | Immutable original trigger actor (`github:login` \| `gitlab:username`); `null` for legacy rows and runs provisioned without one — never fabricated, never replaced by later lifecycle identities |
+| `runner` | string \| null | Immutable run-scoped runner binding (opaque label); `null` for legacy rows and runs provisioned without one — never fabricated, never replaced after provisioning |
 | `recovered_from_afk_run_id` | string \| null | Recovery predecessor |
 | `change_request` | object \| null | `{provider, repository, external_id}` when bound; `null` when unbound |
 | `started_at` / `finished_at` | datetime \| null | |
