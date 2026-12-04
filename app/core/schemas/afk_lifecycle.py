@@ -97,6 +97,23 @@ class AFKRunProvisionRequest(BaseModel):
             "no actor.  Never a credential or token."
         ),
     )
+    runner: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+        description=(
+            "Run-scoped runner binding for this lifecycle (an opaque runner "
+            "label, 1-100 chars, alphanumeric first character followed by "
+            "alphanumerics, '.', '_', ':' or '-').  Bound once at "
+            "provisioning and immutable thereafter: an identical retry "
+            "returns the same runner, any different runner (including "
+            "omitting a bound one) is a 409 conflict.  The Gateway validates "
+            "only the label shape — membership is NOT validated, so any "
+            "well-formed label is accepted.  Optional — legacy clients omit "
+            "it and runs carry no runner."
+        ),
+    )
     deliveries: list[str] = Field(
         default_factory=list,
         description=(
@@ -226,6 +243,14 @@ class AFKRunLifecycleResponse(BaseModel):
             "lifecycle identities)"
         ),
     )
+    runner: str | None = Field(
+        default=None,
+        description=(
+            "Run-scoped runner binding stored for this lifecycle (None for "
+            "runs provisioned without one and for legacy rows — never "
+            "fabricated; never replaced after provisioning)"
+        ),
+    )
     first_delivery_id: str | None = Field(
         default=None,
         description=(
@@ -261,6 +286,7 @@ class AFKRunLifecycleResponse(BaseModel):
         delivery_ids: list[str] | None = None,
         logical_target: str | None = None,
         actor: str | None = None,
+        runner: str | None = None,
     ) -> AFKRunLifecycleResponse:
         """Build the response from a domain :class:`AFKRunLifecycle`.
 
@@ -281,6 +307,12 @@ class AFKRunLifecycleResponse(BaseModel):
         the explicit ``actor`` argument is authoritative when supplied,
         otherwise the domain ``AFKRunLifecycle.actor`` is surfaced —
         ``None`` for runs provisioned without an actor and for legacy rows.
+
+        The run-scoped runner binding (issue #863) is surfaced from the
+        explicit ``runner`` argument when supplied, otherwise from the
+        lifecycle readback when it carries the field (the repository
+        readback subclass does), and ``None`` for runs provisioned without a
+        runner and for legacy rows — never fabricated.
         """
         return cls(
             afk_run_id=lifecycle.afk_run_id,
@@ -296,6 +328,11 @@ class AFKRunLifecycleResponse(BaseModel):
                 else lifecycle.logical_target
             ),
             actor=(actor if actor is not None else lifecycle.actor),
+            runner=(
+                runner
+                if runner is not None
+                else getattr(lifecycle, "runner", None)
+            ),
             first_delivery_id=first_delivery_id,
             delivery_ids=delivery_ids or [],
             change_request=lifecycle.change_request_identity(),
