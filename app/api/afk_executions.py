@@ -905,6 +905,15 @@ async def provision_afk_run_lifecycle(
     the original actor; a different actor, or omitting a bound one, is a
     ``409`` conflict with no reassignment.  Later lifecycle identities
     (reviewers, developers, AWX service accounts) never replace it.
+
+    **Run-scoped runner binding (issue #863)** — the optional opaque
+    ``runner`` label (1-100 chars, anchored alphanumeric start) is persisted
+    on the canonical ``afk_run_id`` and is immutable: an identical retry
+    returns the same run and runner; any different runner, or omitting a
+    bound one, is a ``409`` conflict with no reassignment.  Omitting the
+    field preserves the legacy shape — the run carries no runner and reads
+    back ``null``.  The Gateway validates only the label shape; membership
+    in the EDA-owned runner registry is never checked here.
     """
     # Normalize the repository identity at the API boundary before any
     # persistence or conflict comparison (same helper as execution bindings).
@@ -931,6 +940,7 @@ async def provision_afk_run_lifecycle(
                     deliveries=body.deliveries,
                     logical_target=body.logical_target,
                     actor=body.actor,
+                    runner=body.runner,
                     ulid_source=MonotonicULID(),
                 )
 
@@ -959,10 +969,11 @@ async def provision_afk_run_lifecycle(
         result.afk_run_id
     )
 
-    # The immutable logical target (issue #856) and the original trigger
-    # actor (issue #859) ride the lifecycle SELECT above — one afk_runs read
-    # carries the whole lifecycle, so no separate round-trip is issued here
-    # (single-read consistency).
+    # The immutable logical target (issue #856), the original trigger actor
+    # (issue #859), and the run-scoped runner binding (issue #863) ride the
+    # lifecycle SELECT above — one afk_runs read carries the whole
+    # lifecycle, so no separate round-trip is issued here (single-read
+    # consistency).
 
     if result.is_created:
         response.status_code = status.HTTP_201_CREATED
@@ -1045,10 +1056,11 @@ async def bind_lifecycle_change_request(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to retrieve lifecycle after change-request binding",
         )
-    # The immutable logical target (issue #856) and the original trigger
-    # actor (issue #859) ride the lifecycle SELECT above — one afk_runs read
-    # carries the whole lifecycle, so no separate round-trip is issued here
-    # (single-read consistency).
+    # The immutable logical target (issue #856), the original trigger actor
+    # (issue #859), and the run-scoped runner binding (issue #863) ride the
+    # lifecycle SELECT above — one afk_runs read carries the whole
+    # lifecycle, so no separate round-trip is issued here (single-read
+    # consistency).
     return AFKRunLifecycleResponse.from_domain(lifecycle)
 
 
@@ -1166,10 +1178,10 @@ async def get_afk_run_lifecycle_readback(
 
     The read counterpart of ``POST /runs``: source provenance, repository
     identity, trigger metadata, batch provenance, the immutable
-    ``logical_target``, and the original trigger ``actor`` (``null`` for
-    runs provisioned without one and for legacy rows — never fabricated).
-    Read-only (API-key auth only, no collector token); an unknown lifecycle
-    returns ``404``.
+    ``logical_target``, the original trigger ``actor``, and the run-scoped
+    ``runner`` binding (``null`` for runs provisioned without one and for
+    legacy rows — never fabricated).  Read-only (API-key auth only, no
+    collector token); an unknown lifecycle returns ``404``.
 
     Persistence is database-backed, so the answer is identical after a
     Gateway restart and across concurrent provisioning replays.
@@ -1190,10 +1202,12 @@ async def get_afk_run_lifecycle_readback(
                 first_delivery_id, delivery_ids = await repo.get_afk_run_batch_provenance(
                     afk_run_id
                 )
-                # The immutable logical target (issue #856) rides the
-                # lifecycle SELECT above — one afk_runs read carries the
-                # whole lifecycle inside the request/db timeout budget, so
-                # no separate target round-trip is issued here.
+                # The immutable logical target (issue #856), the original
+                # trigger actor (issue #859), and the run-scoped runner
+                # binding (issue #863) ride the lifecycle SELECT above — one
+                # afk_runs read carries the whole lifecycle inside the
+                # request/db timeout budget, so no separate round-trip is
+                # issued here.
 
     return AFKRunLifecycleResponse.from_domain(
         lifecycle,

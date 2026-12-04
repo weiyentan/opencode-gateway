@@ -54,6 +54,7 @@ def _provision_payload(
     recovered_from_afk_run_id: str | None = None,
     logical_target: str | None = None,
     actor: str | None = None,
+    runner: str | None = None,
 ) -> dict:
     """Build keyword arguments for ``provision_afk_run``."""
     return {
@@ -66,6 +67,7 @@ def _provision_payload(
         "recovered_from_afk_run_id": recovered_from_afk_run_id,
         "logical_target": logical_target,
         "actor": actor,
+        "runner": runner,
         "ulid_source": _ULID_SOURCE,
     }
 
@@ -79,6 +81,7 @@ def _existing_row(
     recovered_from_afk_run_id: str | None = None,
     logical_target: str | None = None,
     actor: str | None = None,
+    runner: str | None = None,
 ) -> MagicMock:
     return mock_row(
         {
@@ -89,6 +92,7 @@ def _existing_row(
             "recovered_from_afk_run_id": recovered_from_afk_run_id,
             "logical_target": logical_target,
             "actor": actor,
+            "runner": runner,
         }
     )
 
@@ -678,6 +682,7 @@ def _lifecycle_row(**overrides) -> MagicMock:
         "recovered_from_afk_run_id": None,
         "logical_target": None,
         "actor": None,
+        "runner": None,
         "first_seen_at": None,
         "last_seen_at": None,
     }
@@ -1023,3 +1028,117 @@ def test_get_lifecycle_maps_actor(mock_conn: AsyncMock) -> None:
 
     assert lifecycle is not None
     assert lifecycle.actor == "github:octocat"
+
+
+# ══════════════════════════════════════════════════════════════════════════
+#  provision_afk_run / get_afk_run_lifecycle — run-scoped runner (#863)
+# ══════════════════════════════════════════════════════════════════════════
+
+
+def test_provision_inserts_runner(mock_conn: AsyncMock) -> None:
+    """The INSERT persists the run-scoped runner on the new run."""
+    mock_conn.fetchrow = AsyncMock(return_value=None)
+    mock_conn.fetch = AsyncMock(
+        return_value=[mock_row({"afk_run_id": _NEW_ULID})]
+    )
+
+    repo = AsyncpgOutcomeRepository(mock_conn)
+    _run(repo.provision_afk_run(**_provision_payload(runner="raf")))
+
+    calls = _insert_calls(mock_conn)
+    assert len(calls) == 1
+    sql, args = calls[0]
+    assert "runner" in sql
+    assert "raf" in args
+
+
+def test_provision_replay_with_same_runner_is_idempotent(
+    mock_conn: AsyncMock,
+) -> None:
+    """An identical retry preserves the runner without mutation."""
+    mock_conn.fetchrow = AsyncMock(return_value=_existing_row(runner="raf"))
+
+    repo = AsyncpgOutcomeRepository(mock_conn)
+    result = _run(repo.provision_afk_run(**_provision_payload(runner="raf")))
+
+    assert result.is_conflict is False
+    assert result.is_created is False
+    assert _insert_calls(mock_conn) == []
+    assert _update_calls(mock_conn) == []
+
+
+def test_provision_replay_with_different_runner_is_conflict(
+    mock_conn: AsyncMock,
+) -> None:
+    """A retry carrying a different runner is a conflict; no reassignment."""
+    mock_conn.fetchrow = AsyncMock(return_value=_existing_row(runner="raf"))
+
+    repo = AsyncpgOutcomeRepository(mock_conn)
+    result = _run(
+        repo.provision_afk_run(**_provision_payload(runner="shared"))
+    )
+
+    assert result.is_conflict is True
+    assert result.is_created is False
+    assert _insert_calls(mock_conn) == []
+    assert _update_calls(mock_conn) == []
+
+
+def test_provision_replay_omitting_bound_runner_is_conflict(
+    mock_conn: AsyncMock,
+) -> None:
+    """A replay that omits a stored runner is a conflict, never an erasure."""
+    mock_conn.fetchrow = AsyncMock(return_value=_existing_row(runner="raf"))
+
+    repo = AsyncpgOutcomeRepository(mock_conn)
+    result = _run(repo.provision_afk_run(**_provision_payload(runner=None)))
+
+    assert result.is_conflict is True
+    assert _insert_calls(mock_conn) == []
+    assert _update_calls(mock_conn) == []
+
+
+def test_provision_replay_omitting_unbound_runner_stays_valid(
+    mock_conn: AsyncMock,
+) -> None:
+    """Legacy clients that never send a runner keep replaying idempotently."""
+    mock_conn.fetchrow = AsyncMock(return_value=_existing_row(runner=None))
+
+    repo = AsyncpgOutcomeRepository(mock_conn)
+    result = _run(repo.provision_afk_run(**_provision_payload(runner=None)))
+
+    assert result.is_conflict is False
+    assert result.is_created is False
+    assert _insert_calls(mock_conn) == []
+
+
+def test_get_lifecycle_maps_runner(mock_conn: AsyncMock) -> None:
+    """The stored run-scoped runner is carried on the lifecycle readback."""
+    mock_conn.fetchrow = AsyncMock(
+        return_value=_lifecycle_row(runner="raf")
+    )
+
+    repo = AsyncpgOutcomeRepository(mock_conn)
+    lifecycle = _run(repo.get_afk_run_lifecycle(_NEW_ULID))
+
+    assert lifecycle is not None
+    assert lifecycle.runner == "raf"
+
+
+def test_get_lifecycle_legacy_row_has_no_runner(mock_conn: AsyncMock) -> None:
+    """A legacy row reads back with no runner — never fabricated."""
+    mock_conn.fetchrow = AsyncMock(
+        return_value=_lifecycle_row(
+            host=None,
+            source_event_id=None,
+            repository=None,
+            trigger_type=None,
+            runner=None,
+        )
+    )
+
+    repo = AsyncpgOutcomeRepository(mock_conn)
+    lifecycle = _run(repo.get_afk_run_lifecycle(_NEW_ULID))
+
+    assert lifecycle is not None
+    assert lifecycle.runner is None

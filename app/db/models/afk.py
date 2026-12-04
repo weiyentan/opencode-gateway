@@ -176,6 +176,11 @@ class AFKRun(Base):
     # provisioning and never replaced by later lifecycle identities.
     actor: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
+    # ── Run-scoped runner binding (migration 0054, issue #863) ──
+    # Opaque runner label bound once at provisioning so EDA can restore the
+    # binding after a cold cache.  Never backfilled; historic rows stay NULL.
+    runner: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
 
 class AFKRunSessionLink(Base):
     """An association between an AFK run and an OpenCode session.
