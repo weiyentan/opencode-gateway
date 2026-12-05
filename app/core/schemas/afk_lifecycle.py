@@ -97,6 +97,18 @@ class AFKRunProvisionRequest(BaseModel):
             "no actor.  Never a credential or token."
         ),
     )
+    runner: str | None = Field(
+        default=None,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+        description=(
+            "Run-scoped execution-runner binding resolved by the EDA "
+            "Gateway from its closed registry (an opaque worker name, "
+            "1-100 chars).  Optional — legacy clients omit it and runs "
+            "carry no runner binding (gateway issue #253; acceptance "
+            "unblocks gateway #264 provisioning)."
+        ),
+    )
     deliveries: list[str] = Field(
         default_factory=list,
         description=(
