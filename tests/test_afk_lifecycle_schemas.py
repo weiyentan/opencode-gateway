@@ -75,3 +75,20 @@ def test_from_domain_renders_none_for_actorless_runs() -> None:
     """Runs provisioned without an actor (and legacy rows) render null."""
     response = AFKRunLifecycleResponse.from_domain(_lifecycle())
     assert response.actor is None
+
+
+# ── Execution-runner binding (issue #867) ───────────────────────────────────
+
+
+def test_from_domain_falls_back_to_domain_runner() -> None:
+    """The domain lifecycle's stored runner is surfaced on the response."""
+    response = AFKRunLifecycleResponse.from_domain(
+        _lifecycle(runner="raf"),
+    )
+    assert response.runner == "raf"
+
+
+def test_from_domain_renders_none_for_runnerless_runs() -> None:
+    """Runs provisioned without a runner (and legacy rows) render null."""
+    response = AFKRunLifecycleResponse.from_domain(_lifecycle())
+    assert response.runner is None

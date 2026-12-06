@@ -160,6 +160,7 @@ lifecycle fields. The outcomes endpoints keep their exact current
 | `trigger_type` | string \| null | `eda` \| `manual` \| `scheduled` \| `backfill` \| `recovery` |
 | `logical_target` | string \| null | Immutable logical execution target; `null` for legacy rows and runs provisioned without one — never fabricated |
 | `actor` | string \| null | Immutable original trigger actor (`github:login` \| `gitlab:username`); `null` for legacy rows and runs provisioned without one — never fabricated, never replaced by later lifecycle identities |
+| `runner` | string \| null | Immutable execution-runner binding resolved by the EDA Gateway from its closed registry (issue #867); `null` for legacy rows and runs provisioned without one — never fabricated, never replaced by later lifecycle stages (review stages resolve their AWX job template from it) |
 | `recovered_from_afk_run_id` | string \| null | Recovery predecessor |
 | `change_request` | object \| null | `{provider, repository, external_id}` when bound; `null` when unbound |
 | `started_at` / `finished_at` | datetime \| null | |

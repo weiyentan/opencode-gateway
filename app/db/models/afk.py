@@ -176,6 +176,12 @@ class AFKRun(Base):
     # provisioning and never replaced by later lifecycle identities.
     actor: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
+    # ── Immutable execution-runner binding (migration 0054, issue #867) ──
+    # Run-scoped execution-runner name resolved by the EDA Gateway from its
+    # closed registry.  Bound once at provisioning; review and later
+    # lifecycle stages read it back to resolve their AWX job template.
+    runner: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
 
 class AFKRunSessionLink(Base):
     """An association between an AFK run and an OpenCode session.

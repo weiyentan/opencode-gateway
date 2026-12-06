@@ -956,6 +956,15 @@ class AFKRunLifecycle(BaseModel):
             "fabricated and never replaced by later lifecycle identities"
         ),
     )
+    runner: str | None = Field(
+        default=None,
+        description=(
+            "Run-scoped execution-runner binding resolved by the EDA "
+            "Gateway from its closed registry (issue #867), bound immutably "
+            "at provisioning; None for runs provisioned without one and for "
+            "legacy rows — never fabricated"
+        ),
+    )
     first_seen_at: datetime | None = None
     last_seen_at: datetime | None = None
 

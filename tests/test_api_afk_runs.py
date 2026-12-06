@@ -59,6 +59,7 @@ def _mk_run_row(
     recovered_from_afk_run_id: str | None = None,
     logical_target: str | None = None,
     actor: str | None = None,
+    runner: str | None = None,
 ):
     return mock_row(
         {
@@ -93,6 +94,8 @@ def _mk_run_row(
             "logical_target": logical_target,
             # Original trigger actor (migration 0052, issue #859).
             "actor": actor,
+            # Execution-runner binding (migration 0054, issue #867).
+            "runner": runner,
         }
     )
 
@@ -300,6 +303,38 @@ class TestCanonicalListRuns:
         assert response.status_code == 200
         item = response.json()["data"]["items"][0]
         assert item["logical_target"] is None
+
+    @pytest.mark.asyncio
+    async def test_items_carry_runner(
+        self, client: AsyncClient, mock_conn: AsyncMock
+    ):
+        """List items expose the immutable execution-runner binding
+        (issue #867) — the same value the lifecycle readback surfaces."""
+        mock_conn.fetchval = AsyncMock(return_value=1)
+        mock_conn.fetch = AsyncMock(return_value=[_mk_run_row(runner="raf")])
+
+        async with client as c:
+            response = await c.get("/api/v1/afk/runs")
+
+        assert response.status_code == 200
+        item = response.json()["data"]["items"][0]
+        assert item["runner"] == "raf"
+
+    @pytest.mark.asyncio
+    async def test_items_runner_null_for_legacy_row(
+        self, client: AsyncClient, mock_conn: AsyncMock
+    ):
+        """A legacy row (no runner binding) surfaces runner as null —
+        never a fabricated value."""
+        mock_conn.fetchval = AsyncMock(return_value=1)
+        mock_conn.fetch = AsyncMock(return_value=[_mk_run_row()])
+
+        async with client as c:
+            response = await c.get("/api/v1/afk/runs")
+
+        assert response.status_code == 200
+        item = response.json()["data"]["items"][0]
+        assert item["runner"] is None
 
     @pytest.mark.asyncio
     async def test_has_change_request_true_filters_bound(
@@ -623,6 +658,38 @@ class TestCanonicalRunDetail:
         assert response.status_code == 200
         run = response.json()["data"]["run"]
         assert run["logical_target"] is None
+
+    @pytest.mark.asyncio
+    async def test_run_block_carries_runner(
+        self, client: AsyncClient, mock_conn: AsyncMock
+    ):
+        """The canonical detail run block exposes the immutable runner
+        binding (issue #867)."""
+        mock_conn.fetchrow = AsyncMock(return_value=_mk_run_row(runner="raf"))
+        mock_conn.fetch = AsyncMock(side_effect=[[], []])
+
+        async with client as c:
+            response = await c.get(f"/api/v1/afk/runs/{_RUN_ID}")
+
+        assert response.status_code == 200
+        run = response.json()["data"]["run"]
+        assert run["runner"] == "raf"
+
+    @pytest.mark.asyncio
+    async def test_run_block_runner_null_for_legacy_row(
+        self, client: AsyncClient, mock_conn: AsyncMock
+    ):
+        """A legacy row (no runner binding) surfaces runner as null —
+        never a fabricated value."""
+        mock_conn.fetchrow = AsyncMock(return_value=_mk_run_row())
+        mock_conn.fetch = AsyncMock(side_effect=[[], []])
+
+        async with client as c:
+            response = await c.get(f"/api/v1/afk/runs/{_RUN_ID}")
+
+        assert response.status_code == 200
+        run = response.json()["data"]["run"]
+        assert run["runner"] is None
 
     @pytest.mark.asyncio
     async def test_unknown_run_returns_404(

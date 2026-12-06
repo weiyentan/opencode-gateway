@@ -72,6 +72,7 @@ def _mk_lifecycle_row(
     recovered_from_afk_run_id: str | None = None,
     logical_target: str | None = None,
     actor: str | None = None,
+    runner: str | None = None,
 ) -> MagicMock:
     """Build a mock asyncpg Record for an afk_runs lifecycle row."""
     return mock_row(
@@ -91,6 +92,8 @@ def _mk_lifecycle_row(
             "logical_target": logical_target,
             # Original trigger actor (migration 0052, issue #859).
             "actor": actor,
+            # Execution-runner binding (migration 0054, issue #867).
+            "runner": runner,
             "first_seen_at": None,
             "last_seen_at": None,
         }
@@ -107,6 +110,7 @@ def _existing_key_row(**overrides) -> MagicMock:
         "recovered_from_afk_run_id": None,
         "logical_target": None,
         "actor": None,
+        "runner": None,
     }
     row.update(overrides)
     return mock_row(row)
@@ -840,3 +844,170 @@ class TestProvisionAndReadActor:
         # No provisioning INSERT happens for a malformed actor (the AWX
         # collector-credential auth dependency still touches its own row).
         assert conn.fetch.await_count == 0
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Execution-runner binding (issue #867) — provisioning and readback
+# ═══════════════════════════════════════════════════════════════════════════
+
+
+class TestProvisionAndReadRunner:
+    """Optional execution-runner binding rides provisioning and readback."""
+
+    @pytest.mark.asyncio
+    async def test_provision_surfaces_runner(self) -> None:
+        """A provisioned runner is returned on the created lifecycle."""
+        from tests.conftest import create_client
+
+        conn = _mk_conn()
+        conn.fetchrow = AsyncMock(
+            side_effect=[
+                _auth_row(),
+                None,
+                _mk_lifecycle_row(runner="raf"),
+            ]
+        )
+        conn.fetch = AsyncMock(
+            return_value=[mock_row({"afk_run_id": _RUN_ID})]
+        )
+        conn.execute = AsyncMock()
+        client = create_client(conn)
+
+        resp = await client.post(
+            "/api/v1/afk/executions/runs",
+            json=_provision_payload(runner="raf"),
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["data"]["runner"] == "raf"
+
+    @pytest.mark.asyncio
+    async def test_provision_omitting_runner_surfaces_null(self) -> None:
+        """Legacy clients omit the field; the run carries no runner binding."""
+        from tests.conftest import create_client
+
+        conn = _mk_conn()
+        conn.fetchrow = AsyncMock(
+            side_effect=[_auth_row(), None, _mk_lifecycle_row(runner=None)]
+        )
+        conn.fetch = AsyncMock(
+            return_value=[mock_row({"afk_run_id": _RUN_ID})]
+        )
+        conn.execute = AsyncMock()
+        client = create_client(conn)
+
+        resp = await client.post(
+            "/api/v1/afk/executions/runs", json=_provision_payload()
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["data"]["runner"] is None
+
+    @pytest.mark.asyncio
+    async def test_identical_replay_preserves_runner(self) -> None:
+        """An identical retry returns the original runner unchanged."""
+        from tests.conftest import create_client
+
+        conn = _mk_conn()
+        conn.fetchrow = AsyncMock(
+            side_effect=[
+                _auth_row(),
+                _existing_key_row(runner="raf"),
+                _mk_lifecycle_row(runner="raf"),
+            ]
+        )
+        conn.fetch = AsyncMock(return_value=[])
+        conn.execute = AsyncMock()
+        client = create_client(conn)
+
+        resp = await client.post(
+            "/api/v1/afk/executions/runs",
+            json=_provision_payload(runner="raf"),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["data"]["runner"] == "raf"
+
+    @pytest.mark.asyncio
+    async def test_changed_runner_on_replay_is_conflict(self) -> None:
+        """A different runner cannot replace the stored binding (409)."""
+        from tests.conftest import create_client
+
+        conn = _mk_conn()
+        conn.fetchrow = AsyncMock(
+            side_effect=[
+                _auth_row(),
+                _existing_key_row(runner="raf"),
+            ]
+        )
+        conn.fetch = AsyncMock(return_value=[])
+        conn.execute = AsyncMock()
+        client = create_client(conn)
+
+        resp = await client.post(
+            "/api/v1/afk/executions/runs",
+            json=_provision_payload(runner="shared"),
+        )
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["error"]["code"] == "CONFLICT"
+        assert conn.fetch.await_count == 0
+
+    @pytest.mark.asyncio
+    async def test_omitted_runner_on_replay_is_conflict(self) -> None:
+        """Omitting a stored runner is a conflict, never an erasure."""
+        from tests.conftest import create_client
+
+        conn = _mk_conn()
+        conn.fetchrow = AsyncMock(
+            side_effect=[
+                _auth_row(),
+                _existing_key_row(runner="raf"),
+            ]
+        )
+        conn.fetch = AsyncMock(return_value=[])
+        conn.execute = AsyncMock()
+        client = create_client(conn)
+
+        resp = await client.post(
+            "/api/v1/afk/executions/runs", json=_provision_payload()
+        )
+        assert resp.status_code == 409, resp.text
+
+    @pytest.mark.asyncio
+    async def test_readback_returns_runner(self) -> None:
+        """The durable lifecycle readback surfaces the stored runner."""
+        from tests.conftest import create_client
+
+        conn = _mk_conn()
+        conn.fetchrow = AsyncMock(return_value=_mk_lifecycle_row(runner="raf"))
+        conn.fetch = AsyncMock(return_value=[])
+        client = create_client(conn)
+
+        resp = await client.get(
+            f"/api/v1/afk/executions/runs/{_RUN_ID}/lifecycle"
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["data"]["runner"] == "raf"
+
+    @pytest.mark.asyncio
+    async def test_readback_legacy_row_surfaces_null_runner(self) -> None:
+        """A legacy row (no runner) reads back null — never fabricated."""
+        from tests.conftest import create_client
+
+        conn = _mk_conn()
+        conn.fetchrow = AsyncMock(
+            return_value=_mk_lifecycle_row(
+                host=None,
+                source_event_id=None,
+                repository=None,
+                trigger_type=None,
+                logical_target=None,
+                actor=None,
+                runner=None,
+            )
+        )
+        conn.fetch = AsyncMock(return_value=[])
+        client = create_client(conn)
+
+        resp = await client.get(
+            f"/api/v1/afk/executions/runs/{_RUN_ID}/lifecycle"
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["data"]["runner"] is None

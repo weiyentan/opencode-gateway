@@ -238,6 +238,15 @@ class AFKRunLifecycleResponse(BaseModel):
             "lifecycle identities)"
         ),
     )
+    runner: str | None = Field(
+        default=None,
+        description=(
+            "Immutable execution-runner binding resolved by the EDA Gateway "
+            "from its closed registry (None for runs provisioned without one "
+            "and for legacy rows — never fabricated).  Review and later "
+            "lifecycle stages resolve their AWX job template from it."
+        ),
+    )
     first_delivery_id: str | None = Field(
         default=None,
         description=(
@@ -293,6 +302,11 @@ class AFKRunLifecycleResponse(BaseModel):
         the explicit ``actor`` argument is authoritative when supplied,
         otherwise the domain ``AFKRunLifecycle.actor`` is surfaced —
         ``None`` for runs provisioned without an actor and for legacy rows.
+
+        The execution-runner binding (issue #867) is surfaced from the
+        domain ``AFKRunLifecycle.runner`` carried by the lifecycle readback —
+        ``None`` for runs provisioned without a runner and for legacy rows
+        (never fabricated).
         """
         return cls(
             afk_run_id=lifecycle.afk_run_id,
@@ -308,6 +322,7 @@ class AFKRunLifecycleResponse(BaseModel):
                 else lifecycle.logical_target
             ),
             actor=(actor if actor is not None else lifecycle.actor),
+            runner=lifecycle.runner,
             first_delivery_id=first_delivery_id,
             delivery_ids=delivery_ids or [],
             change_request=lifecycle.change_request_identity(),

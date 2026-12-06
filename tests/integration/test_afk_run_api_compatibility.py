@@ -65,6 +65,7 @@ def _mk_run_row(
     recovered_from_afk_run_id: str | None = None,
     logical_target: str | None = None,
     actor: str | None = None,
+    runner: str | None = None,
 ):
     """Build a mock ``afk_runs`` row covering every column the API reads."""
     return mock_row(
@@ -89,6 +90,8 @@ def _mk_run_row(
             "logical_target": logical_target,
             # Original trigger actor (migration 0052, issue #859).
             "actor": actor,
+            # Execution-runner binding (migration 0054, issue #867).
+            "runner": runner,
         }
     )
 

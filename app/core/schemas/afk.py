@@ -80,6 +80,14 @@ class AFKRunSummary(RunSummary):
             "legacy rows and runs provisioned without one"
         ),
     )
+    runner: str | None = Field(
+        default=None,
+        description=(
+            "Immutable execution-runner binding resolved by the EDA Gateway "
+            "from its closed registry; null for legacy rows and runs "
+            "provisioned without one — never fabricated"
+        ),
+    )
     recovered_from_afk_run_id: str | None = Field(
         default=None,
         description="Gateway ULID of the recovery predecessor run, if any",
