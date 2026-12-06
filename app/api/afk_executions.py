@@ -905,6 +905,13 @@ async def provision_afk_run_lifecycle(
     the original actor; a different actor, or omitting a bound one, is a
     ``409`` conflict with no reassignment.  Later lifecycle identities
     (reviewers, developers, AWX service accounts) never replace it.
+
+    **Execution-runner binding (issue #867)** — the optional run-scoped
+    ``runner`` resolved by the EDA Gateway from its closed registry is
+    persisted on the canonical ``afk_run_id`` and is immutable: an
+    identical retry returns the same runner; a different runner, or
+    omitting a bound one, is a ``409`` conflict with no reassignment and no
+    erasure.  Review stages read it back to resolve their AWX job template.
     """
     # Normalize the repository identity at the API boundary before any
     # persistence or conflict comparison (same helper as execution bindings).
@@ -931,6 +938,7 @@ async def provision_afk_run_lifecycle(
                     deliveries=body.deliveries,
                     logical_target=body.logical_target,
                     actor=body.actor,
+                    runner=body.runner,
                     ulid_source=MonotonicULID(),
                 )
 
@@ -1166,8 +1174,9 @@ async def get_afk_run_lifecycle_readback(
 
     The read counterpart of ``POST /runs``: source provenance, repository
     identity, trigger metadata, batch provenance, the immutable
-    ``logical_target``, and the original trigger ``actor`` (``null`` for
-    runs provisioned without one and for legacy rows — never fabricated).
+    ``logical_target``, the original trigger ``actor``, and the immutable
+    execution-runner binding ``runner`` (``null`` for runs provisioned
+    without one and for legacy rows — never fabricated).
     Read-only (API-key auth only, no collector token); an unknown lifecycle
     returns ``404``.
 

@@ -162,10 +162,13 @@ class _LifecycleRepositoryMixin:
         ``repository``, ``trigger_type``, ``title``, ``recovered_from_afk_run_id``,
         the immutable ``logical_target`` (issue #856 — a bound target is
         never reassigned, and omitting one against a stored target is a
-        conflict, never an erasure), and the immutable ``actor`` (issue #859
-        — the original trigger actor is never replaced by a later identity,
+        conflict, never an erasure), the immutable ``actor`` (issue #859 —
+        the original trigger actor is never replaced by a later identity,
         and omitting it against a stored actor is a conflict, never an
-        erasure).  The idempotency key fields
+        erasure), and the immutable ``runner`` (issue #867 — the
+        execution-runner binding is never reassigned, and omitting it
+        against a stored runner is a conflict, never an erasure).  The
+        idempotency key fields
         (``provider``, ``host``, ``source_event_id``) are assumed to already
         match — the caller is responsible for selecting the existing row by
         those fields.
@@ -195,6 +198,7 @@ class _LifecycleRepositoryMixin:
             == requested.get("recovered_from_afk_run_id")
             and existing.get("logical_target") == requested.get("logical_target")
             and existing.get("actor") == requested.get("actor")
+            and existing.get("runner") == requested.get("runner")
         )
 
     async def provision_afk_run(
@@ -210,6 +214,7 @@ class _LifecycleRepositoryMixin:
         deliveries: list[str] | None = None,
         logical_target: str | None = None,
         actor: str | None = None,
+        runner: str | None = None,
         ulid_source: ULIDSource,
     ) -> ProvisionAFKRunResult:
         """Idempotently provision one provisional AFK run lifecycle.
@@ -255,6 +260,16 @@ class _LifecycleRepositoryMixin:
         bindings, recoveries, reviewer/developer/AWX identities) never
         update it.
 
+        ``runner`` (issue #867) is the run-scoped execution-runner binding
+        resolved by the EDA Gateway from its closed registry.  It is
+        optional for backward compatibility (old clients omit it and the run
+        carries ``NULL``); when supplied it is persisted on the run and
+        becomes **immutable**.  An identical replay (same runner) returns
+        the same run and runner; any different runner — including omitting
+        one against a stored runner — is a conflict with no reassignment and
+        no erasure.  Later lifecycle stages (review, fixes) read it back to
+        resolve their AWX job template.
+
         Creating a recovery lifecycle (``recovered_from_afk_run_id`` set)
         never mutates the predecessor row — the predecessor is only read.
 
@@ -286,6 +301,7 @@ class _LifecycleRepositoryMixin:
                 "first_delivery_id": first_delivery_id,
                 "logical_target": logical_target,
                 "actor": actor,
+                "runner": runner,
             }
 
         async with self._conn.transaction():
@@ -293,7 +309,7 @@ class _LifecycleRepositoryMixin:
                 """
                 SELECT afk_run_id, provider, repository, trigger_type, title,
                        recovered_from_afk_run_id, first_delivery_id,
-                       logical_target, actor
+                       logical_target, actor, runner
                 FROM afk_runs
                 WHERE provider = $1 AND host = $2 AND source_event_id = $3
                 """,
@@ -333,10 +349,10 @@ class _LifecycleRepositoryMixin:
                      outcome_status, outcome, host, source_event_id, repository,
                      trigger_type, change_request_provider, change_request_repository,
                      change_request_external_id, recovered_from_afk_run_id,
-                     first_delivery_id, logical_target, actor,
+                     first_delivery_id, logical_target, actor, runner,
                      first_seen_at, last_seen_at)
                 VALUES ($1, $2, $3, NULL, NULL, NULL, NULL, $4, $5, $6, $7,
-                        NULL, NULL, NULL, $8, $9, $10, $11, now(), now())
+                        NULL, NULL, NULL, $8, $9, $10, $11, $12, now(), now())
                 ON CONFLICT (provider, host, source_event_id)
                     WHERE host IS NOT NULL AND source_event_id IS NOT NULL
                     DO NOTHING
@@ -353,6 +369,7 @@ class _LifecycleRepositoryMixin:
                 first_delivery_id,
                 logical_target,
                 actor,
+                runner,
             )
             if rows:
                 run_id = rows[0]["afk_run_id"]
@@ -368,7 +385,7 @@ class _LifecycleRepositoryMixin:
                 """
                 SELECT afk_run_id, provider, repository, trigger_type, title,
                        recovered_from_afk_run_id, first_delivery_id,
-                       logical_target, actor
+                       logical_target, actor, runner
                 FROM afk_runs
                 WHERE provider = $1 AND host = $2 AND source_event_id = $3
                 """,
@@ -750,10 +767,11 @@ class _LifecycleRepositoryMixin:
         Legacy ``afk_runs`` rows (backfill/reconstruction, migration 0026)
         predate the lifecycle columns; for them ``host``,
         ``source_event_id``, ``repository``, ``trigger_type``,
-        ``logical_target``, and ``actor`` read back as ``None`` (the domain
-        model is lenient on readback).  The immutable logical execution
-        target (issue #856) and the original trigger actor (issue #859) are
-        carried on the returned lifecycle so callers reading the whole
+        ``logical_target``, ``actor``, and ``runner`` read back as ``None``
+        (the domain model is lenient on readback).  The immutable logical
+        execution target (issue #856), the original trigger actor (issue
+        #859), and the execution-runner binding (issue #867) are carried on
+        the returned lifecycle so callers reading the whole
         lifecycle need no separate round-trip for them.
         """
         row = await self._conn.fetchrow(
@@ -761,7 +779,7 @@ class _LifecycleRepositoryMixin:
             SELECT afk_run_id, provider, host, source_event_id, repository,
                    trigger_type, title, change_request_provider,
                    change_request_repository, change_request_external_id,
-                   recovered_from_afk_run_id, logical_target, actor,
+                   recovered_from_afk_run_id, logical_target, actor, runner,
                    first_seen_at, last_seen_at
             FROM afk_runs
             WHERE afk_run_id = $1
@@ -788,6 +806,7 @@ class _LifecycleRepositoryMixin:
             recovered_from_afk_run_id=row.get("recovered_from_afk_run_id"),
             logical_target=row.get("logical_target"),
             actor=row.get("actor"),
+            runner=row.get("runner"),
             first_seen_at=row.get("first_seen_at"),
             last_seen_at=row.get("last_seen_at"),
         )
